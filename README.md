@@ -1,6 +1,6 @@
 # SipTrack
 
-A happy-hour finder. It shows which bars and restaurants near you have a deal on right now, what it costs and how long it lasts. 19,600+ venues with deals in 690+ US cities.
+A happy-hour finder. It shows which bars and restaurants near you have a deal on right now, what it costs and how long it lasts. 23,000+ deals at 21,000 venues in 690+ US cities.
 
 [siptrack.app](https://siptrack.app/) | [App Store](https://apps.apple.com/app/id6760595319) | [Sample bar dashboard](https://bars.siptrack.app/#/bar/sample-bar)
 
@@ -15,17 +15,35 @@ Built and run by [Benjamin Lesko](https://b-lesk.github.io/). This repo is an ov
 ## How it fits together
 
 ```mermaid
-flowchart LR
-  W[Venue websites and menus] --> X[LLM extraction]
-  X --> V[Rule-based validator]
-  V --> PG[(Supabase Postgres)]
-  PG --> IOS[iOS app]
-  PG --> WEB[siptrack.app]
-  PG --> BARS[Bar owner dashboard]
-  IOS -- views, taps, deal codes --> PG
-  N[Nightly re-check] --> PG
-  PH[Photo worker + R2] --> IOS
-  PH --> WEB
+flowchart TB
+  subgraph DATA["Data pipeline"]
+    direction LR
+    P["Places data (Overture, OpenStreetMap)"] --> C[Web crawl + ETL]
+    C --> R[Retrieval of the happy hour excerpt]
+  end
+  subgraph AI["AI layer"]
+    direction LR
+    RP[Rules parser] --> LLM[LLM structured extraction to JSON]
+    OCR["Menu photo OCR (vision model)"] --> LLM
+    LLM --> G[Grounding validator]
+    RP --> G
+    G --> J[LLM-as-judge second check]
+  end
+  subgraph DB["Supabase Postgres"]
+    W[Gated write function] --> T[(Venues and deals, row-level security)]
+  end
+  subgraph APPS["Product"]
+    direction LR
+    IOS[iOS app]
+    WEB[siptrack.app]
+    BARS[Bar owner dashboard]
+  end
+  R --> RP
+  J --> W
+  T --> IOS & WEB & BARS
+  IOS -- views, taps, deal codes --> T
+  N[Nightly re-check] --> W
+  PH[Photo worker + R2] --> IOS & WEB
 ```
 
 | Part | Built with | What it does |
